@@ -1,0 +1,60 @@
+pipeline {
+    agent any
+
+    environment {
+        AWS_REGION = 'ap-south-1'
+        ECR_REPO = '123456789012.dkr.ecr.ap-south-1.amazonaws.com/user-service'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/yourusername/ecommerce-microservices.git'
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                dir('user-service') {
+                    sh 'docker build -t user-service:latest .'
+                }
+            }
+        }
+
+        stage('Login to ECR') {
+            steps {
+                script {
+                    sh 'aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin 123456789012.dkr.ecr.ap-south-1.amazonaws.com'
+                }
+            }
+        }
+
+        stage('Tag and Push to ECR') {
+            steps {
+                script {
+                    sh 'docker tag user-service:latest $ECR_REPO:latest'
+                    sh 'docker push $ECR_REPO:latest'
+                }
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                dir('kubernetes') {
+                    script {
+                        sh 'kubectl apply -f user-deployment.yaml'
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '✅ Deployment successful to Kubernetes using ECR image!'
+        }
+        failure {
+            echo '❌ Pipeline failed. Check logs.'
+        }
+    }
+}
